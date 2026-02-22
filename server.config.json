@@ -1,11 +1,14 @@
 {
-    "apps" : [
-      {
-        "name"     : "tritikdb",
-        "script"    : "npx",
-        "interpreter": "none",
-        "args": "serve -s build -l 3710"
+  "apps": [
+    {
+      "name": "tritikdb",
+      "cwd": "/Users/naveen/Documents/phd/ranch/tritikbdb/tritikdb",
+      "script": "npx",
+      "interpreter": "none",
+      "args": "serve -s build -l 3710",
+      "env": {
+        "NODE_ENV": "production"
       }
-    ]
-  }
-
+    }
+  ]
+}

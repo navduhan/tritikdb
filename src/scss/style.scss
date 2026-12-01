@@ -1,10 +1,16 @@
-@import '~scss/colors';
-@import '~scss/globals';
+@import './colors';
+@import './globals';
 
 body {
-  font-family: 'Noto Sans JP', sans-serif;
-  color: $text-main;
-  background: #e4dede;
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans', sans-serif;
+  font-size: 14px;
+  line-height: 1.5715;
+  color: rgba(0, 0, 0, 0.85);
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
@@ -14,4 +20,95 @@ h4,
 h5,
 h6 {
   font-family: 'Roboto', sans-serif;
+  color: rgba(0, 0, 0, 0.85);
+}
+
+.App {
+  text-align: center;
+}
+
+a {
+  color: #1890ff;
+  text-decoration: none;
+  background-color: transparent;
+  transition: color 0.3s;
+
+  &:hover {
+    color: #40a9ff;
+    text-decoration: none;
+  }
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  opacity: 1;
+}
+
+.card {
+  background-color: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.125);
+}
+
+/* Fix Bootstrap 5.3 cell-level background overrides so .kbl-thead / .go-thead / .kegg-thead keep #20558a */
+.kbl-table,
+.go-table,
+.kegg-table {
+  --bs-table-bg: #ffffff;
+  background-color: #ffffff;
+  border-collapse: separate;
+  border-spacing: 0;
+
+  thead.kbl-thead,
+  thead.go-thead,
+  thead.kegg-thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    --bs-table-bg: #{$palette-2};
+    --bs-table-color: #ffffff;
+    background-color: $palette-2 !important;
+    color: #ffffff !important;
+
+    th {
+      background-color: $palette-2 !important;
+      color: #ffffff !important;
+      vertical-align: middle;
+      white-space: nowrap;
+      padding: 0.65rem 0.75rem;
+    }
+  }
+
+  tbody {
+    tr {
+      background-color: #ffffff;
+
+      &.selected td {
+        background-color: #e6f7ff;
+      }
+
+      &.select {
+        cursor: pointer;
+
+        &:hover td {
+          background-color: #f0f7ff;
+        }
+      }
+    }
+
+    td {
+      vertical-align: middle;
+    }
+  }
+}
+
+/* Modern accessible responsive table wrapper (sticky header support while scrolling) */
+.table-responsive {
+  thead.kbl-thead th,
+  thead.go-thead th,
+  thead.kegg-thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
 }

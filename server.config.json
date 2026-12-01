@@ -2,12 +2,10 @@
   "apps": [
     {
       "name": "tritikdb",
-      "cwd": "/Users/naveen/Documents/phd/ranch/tritikbdb/tritikdb",
-      "script": "npx",
-      "interpreter": "none",
-      "args": "serve -s build -l 3710",
+      "script": "./server.mjs",
       "env": {
-        "NODE_ENV": "production"
+        "NODE_ENV": "production",
+        "PORT": 3710
       }
     }
   ]

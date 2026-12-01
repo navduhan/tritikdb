@@ -3,11 +3,10 @@ module.exports = {
     {
       name: 'tritikdb',
       cwd: __dirname,
-      script: 'npx',
-      interpreter: 'none',
-      args: 'serve -s build -l 3710',
+      script: './server.mjs',
       env: {
         NODE_ENV: 'production',
+        PORT: 3710,
       },
     },
   ],

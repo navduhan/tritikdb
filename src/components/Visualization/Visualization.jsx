@@ -1,331 +1,507 @@
-import React from 'react';
-import cytoscape from 'cytoscape';
-import CyComp from 'react-cytoscapejs';
-import fcose from 'cytoscape-fcose';
+'use client';
+
+import React, { useEffect, useMemo, useRef } from 'react';
 import Button from 'react-bootstrap/Button';
 import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
-import axios from 'axios';
+import Form from 'react-bootstrap/Form';
 import { IconContext } from 'react-icons';
-import { FaImage } from 'react-icons/fa';
-import { FaCircle } from 'react-icons/fa';
-import { env } from '../../env';
-import FileSaver from 'file-saver';
-
-import { useState, useEffect } from 'react';
-
-
-
+import { FaImage, FaCircle } from 'react-icons/fa';
+import * as FileSaverModule from 'file-saver';
 import './Visualization.scss';
 
+const saveAs =
+  FileSaverModule.saveAs ||
+  FileSaverModule.default?.saveAs ||
+  FileSaverModule.default;
 
+const INTEROLOG_LEGEND = [
+  { key: 'hpidb', label: 'HPIDB', color: '#ff5733' },
+  { key: 'mint', label: 'MINT', color: '#2b86ab' },
+  { key: 'intact', label: 'INTACT', color: '#7856c7' },
+  { key: 'biogrid', label: 'BioGrid', color: '#6ca6bc' },
+  { key: 'dip', label: 'DIP', color: '#7e7ef0' },
+  { key: 'string', label: 'STRING', color: '#f07eba' },
+  { key: 'arabihpi', label: 'ArabiHPI', color: '#d6d978' },
+];
 
+const DOMAIN_LEGEND = [
+  { key: '3did', label: '3DID', color: '#1b9e77' },
+  { key: 'iddi', label: 'IDDI', color: '#d95f02' },
+  { key: 'domine', label: 'DOMINE', color: '#e6ab02' },
+];
 
-cytoscape.use(fcose);
+const ALL_EDGE_COLORS = [...INTEROLOG_LEGEND, ...DOMAIN_LEGEND];
 
-let cyRef;
-const tdata = JSON.parse(localStorage.getItem("resultid"));
-// const tdata = 'kbunt1652398829201results'
-export const Visualization = React.memo(props => {
+const CY_STYLESHEET = [
+  {
+    selector: 'node',
+    style: {
+      width: (ele) => Math.min(65, Math.max(1, Math.ceil(ele.degree() / 10)) * 5),
+      height: (ele) => Math.min(65, Math.max(1, Math.ceil(ele.degree() / 10)) * 5),
+      'background-color': '#266bbf',
+      'border-width': 0,
+    },
+  },
+  {
+    selector: 'node[className = "host"]',
+    style: {
+      'background-color': '#266bbf',
+    },
+  },
+  {
+    selector: 'node[className = "pat"]',
+    style: {
+      'background-color': '#e08351',
+    },
+  },
+  {
+    selector: 'edge',
+    style: {
+      width: 1,
+      'line-color': '#888888',
+      'curve-style': 'bezier',
+      opacity: 0.85,
+    },
+  },
+  ...ALL_EDGE_COLORS.map((item) => ({
+    selector: `edge[intdb = "${item.key}"]`,
+    style: {
+      'line-color': item.color,
+    },
+  })),
+  {
+    selector: 'node.dimmed, edge.dimmed',
+    style: {
+      opacity: 0.14,
+    },
+  },
+  {
+    selector: 'node.highlighted',
+    style: {
+      'border-width': 3,
+      'border-color': '#ffd42d',
+      label: 'data(label)',
+      'font-size': 10,
+      color: '#111111',
+      'text-background-color': '#ffffff',
+      'text-background-opacity': 0.85,
+      'text-background-padding': '2px',
+      'z-index': 999,
+    },
+  },
+  {
+    selector: 'node:selected',
+    style: {
+      'border-width': 3,
+      'border-color': '#111111',
+      label: 'data(label)',
+      'font-size': 11,
+      color: '#111111',
+      'text-background-color': '#ffffff',
+      'text-background-opacity': 0.9,
+      'text-background-padding': '2px',
+      'z-index': 1000,
+    },
+  },
+  {
+    selector: 'edge.selected-edge, edge:selected',
+    style: {
+      width: 3.5,
+      opacity: 1,
+      'z-index': 999,
+    },
+  },
+];
 
-  
-  let [data, setData] = useState([]);
-  let [graphData, setGraphData] = useState([]);
-  let [searchTerm, setSearchTerm] = useState(props.searchTerm);
+let fcoseRegistered = false;
 
-  let layout = {
-    name: 'random'
-  }
+export const Visualization = React.memo(function Visualization({
+  rows = [],
+  totalCount = 0,
+  edgeLimit = 2000,
+  onEdgeLimitChange,
+  searchTerm = '',
+  selectedEdgeId = '',
+  nodeHandler,
+  edgeHandler,
+  loading = false,
+}) {
+  const containerRef = useRef(null);
+  const cyInstanceRef = useRef(null);
+  const handlersRef = useRef({ nodeHandler, edgeHandler });
 
   useEffect(() => {
-    setSearchTerm(searchTerm);
-    const fetchData = async () => {
-      const results = await axios
-      .get(
-        `${env.BACKEND}/api/network/?results=${tdata}`
-      );
-      setData(results);
-      
-      setGraphData(results.data.results);
-    }
+    handlersRef.current = { nodeHandler, edgeHandler };
+  }, [nodeHandler, edgeHandler]);
 
-    fetchData();
-  }, [searchTerm]);
+  const hasDomainEdges = useMemo(
+    () =>
+      rows.some((r) => {
+        const src = String(r.intdb || r.domainSource || '').toLowerCase();
+        return src === '3did' || src === 'iddi' || src === 'domine';
+      }),
+    [rows]
+  );
 
-  let elements = [];
+  const elements = useMemo(() => {
+    if (!rows || rows.length === 0) return [];
 
-  let uniqueHost_Proteins;
-  let uniquePatProteins;
+    const hostMap = new Map();
+    const patSet = new Set();
+    const edgeElements = [];
 
-  let hpidbs = [];
-  let mints = [];
-  let intacts = [];
-  let dips = [];
-  let biogrids =[];
-  let strings = [];
-  let arabihpis = [];
+    rows.forEach((item) => {
+      if (!item.Host_Protein || !item.Pathogen_Protein) return;
+      if (!hostMap.has(item.Host_Protein)) {
+        hostMap.set(item.Host_Protein, item.Host_Species || '');
+      }
+      patSet.add(item.Pathogen_Protein);
 
-  const idDict = {
-    hpidb : hpidbs,
-    mint: mints,
-    intact: intacts,
-    string:strings,
-    dip:dips,
-    arabihpi:arabihpis,
-    biogrid:biogrids
-  }
-
-  if (graphData.length && data.data) {
-
-    let useData = graphData;
-
-
-    elements = useData.map(item => {
-      // console.log(item);
-
-      let id = ''
-      
-        id = `${item.intdb_x}-${item.Host_Protein}-${item.Pathogen_Protein}`;
-        // console.log(id)
-        idDict[item.intdb_x].push(`#${id}`);
-
-        return {data: { source: item.Host_Protein, target: item.Pathogen_Protein, id: id, Pathogen_Protein: item.Pathogen_Protein, Host_Protein: item.Host_Protein} };
-      
+      edgeElements.push({
+        data: {
+          id: item.edgeId,
+          displayId: item.displayId,
+          source: item.Host_Protein,
+          target: item.Pathogen_Protein,
+          Host_Protein: item.Host_Protein,
+          Pathogen_Protein: item.Pathogen_Protein,
+          Host_Species: item.Host_Species || '',
+          intdb: item.intdb,
+          ppiSource: item.ppiSource || '',
+          domainSource: item.domainSource || '',
+          Method: item.Method || '',
+          Confidence: item.Confidence || '',
+          Score: item.Score ?? '',
+          PMID: item.PMID || '',
+          DomainA_interpro: item.DomainA_interpro || '',
+          DomainB_interpro: item.DomainB_interpro || '',
+        },
+      });
     });
 
-    uniqueHost_Proteins = Array.from(new Set(useData.map(item => {return item.Host_Protein})));
-
-    uniquePatProteins = Array.from(new Set(useData.map(item => {
-      return item.Pathogen_Protein
-    })));
-
-
-    for (let item of uniqueHost_Proteins) {
-      elements.push({ data: {id: item, label: item, className: 'host'}});
+    const nodeElements = [];
+    for (const [hostId, hostSpecies] of hostMap.entries()) {
+      nodeElements.push({
+        data: {
+          id: hostId,
+          label: hostId,
+          className: 'host',
+          species: hostSpecies,
+        },
+      });
+    }
+    for (const patId of patSet.values()) {
+      if (!hostMap.has(patId)) {
+        nodeElements.push({
+          data: {
+            id: patId,
+            label: patId,
+            className: 'pat',
+            species: 'Tilletia indica',
+          },
+        });
+      }
     }
 
-    for (let item of uniquePatProteins) {
-      elements.push({ data: {id: item, label: item, className: 'pat'}});
+    return [...nodeElements, ...edgeElements];
+  }, [rows]);
+
+  // Mount & update Cytoscape graph when elements change
+  useEffect(() => {
+    let active = true;
+
+    async function initCy() {
+      if (!containerRef.current) return;
+
+      const cytoscapeModule = await import('cytoscape');
+      const fcoseModule = await import('cytoscape-fcose');
+      const cytoscape = cytoscapeModule.default || cytoscapeModule;
+      const fcose = fcoseModule.default || fcoseModule;
+
+      if (!fcoseRegistered) {
+        cytoscape.use(fcose);
+        fcoseRegistered = true;
+      }
+
+      if (!active || !containerRef.current) return;
+
+      if (cyInstanceRef.current) {
+        cyInstanceRef.current.destroy();
+        cyInstanceRef.current = null;
+      }
+
+      if (elements.length === 0) return;
+
+      const isLarge = rows.length > 1500;
+      const styles = isLarge
+        ? CY_STYLESHEET.map((rule) =>
+            rule.selector === 'edge'
+              ? { ...rule, style: { ...rule.style, 'curve-style': 'haystack' } }
+              : rule
+          )
+        : CY_STYLESHEET;
+
+      const cy = cytoscape({
+        container: containerRef.current,
+        elements,
+        style: styles,
+        minZoom: 0.08,
+        maxZoom: 6,
+        wheelSensitivity: 0.25,
+        layout: {
+          name: 'fcose',
+          quality: isLarge ? 'draft' : 'default',
+          randomize: true,
+          animate: false,
+          fit: true,
+          padding: 30,
+          nodeRepulsion: () => 45000,
+          idealEdgeLength: () => 50,
+          edgeElasticity: () => 0.45,
+          numIter: isLarge ? 900 : 1800,
+        },
+      });
+
+      cy.on('tap', 'node', (e) => {
+        if (handlersRef.current.nodeHandler) {
+          handlersRef.current.nodeHandler(e);
+        }
+      });
+
+      cy.on('tap', 'edge', (e) => {
+        if (handlersRef.current.edgeHandler) {
+          handlersRef.current.edgeHandler(e.target.data());
+        }
+      });
+
+      cyInstanceRef.current = cy;
     }
-const opts = {
-  
-  nodeRepulsion: node => 450000,
-  // Ideal edge (non nested) length
-  idealEdgeLength: edge => 45,
-  // Divisor to compute edge forces
-  edgeElasticity: edge => 0.45,
-  nodeSeparation: 50000,
-  // Nesting factor (multiplier) to compute ideal edge length for nested edges
-  nestingFactor: 0.1,
-  // Maximum number of iterations to perform - this is a suggested value and might be adjusted by the algorithm as required
-  numIter: 2500,
-  fit: true,
-}
-    // This is a dumb hack that forces the graph to rerender. Don't ask.
-    layout = {name: 'fcose',opts, avoidOverlap: true };
-  }
- 
+
+    initCy();
+
+    return () => {
+      active = false;
+      if (cyInstanceRef.current) {
+        cyInstanceRef.current.destroy();
+        cyInstanceRef.current = null;
+      }
+    };
+  }, [elements, rows.length]);
+
+  // Highlight matching nodes & incident edges when typing in VisTable search box
+  useEffect(() => {
+    const cy = cyInstanceRef.current;
+    if (!cy) return;
+
+    const q = searchTerm.trim().toLowerCase();
+    cy.batch(() => {
+      cy.elements().removeClass('dimmed highlighted');
+      if (!q) return;
+
+      const matchedNodes = cy.nodes().filter((n) => {
+        const id = String(n.id() || '').toLowerCase();
+        return id.includes(q);
+      });
+
+      const matchedEdges = cy.edges().filter((e) => {
+        const d = e.data();
+        return (
+          String(d.Host_Protein || '').toLowerCase().includes(q) ||
+          String(d.Pathogen_Protein || '').toLowerCase().includes(q) ||
+          String(d.intdb || '').toLowerCase().includes(q)
+        );
+      });
+
+      const activeEles = matchedNodes
+        .union(matchedNodes.connectedEdges())
+        .union(matchedEdges)
+        .union(matchedEdges.connectedNodes());
+
+      if (activeEles.length > 0) {
+        cy.elements().not(activeEles).addClass('dimmed');
+        matchedNodes.addClass('highlighted');
+      }
+    });
+  }, [searchTerm, elements]);
+
+  // Select and center edge when clicked from VisTable
+  useEffect(() => {
+    const cy = cyInstanceRef.current;
+    if (!cy || !selectedEdgeId) return;
+
+    const edge = cy.getElementById(selectedEdgeId);
+    if (!edge || edge.empty()) return;
+
+    cy.batch(() => {
+      cy.elements().removeClass('selected-edge highlighted');
+      cy.elements(':selected').unselect();
+      edge.addClass('selected-edge');
+      edge.connectedNodes().addClass('highlighted');
+    });
+
+    cy.animate(
+      {
+        fit: {
+          eles: edge.union(edge.connectedNodes()),
+          padding: 120,
+        },
+      },
+      { duration: 300 }
+    );
+  }, [selectedEdgeId]);
+
+  const handleDownloadJson = () => {
+    const cy = cyInstanceRef.current;
+    if (!cy || !saveAs) return;
+    const cyJson = cy.json();
+    const blob = new Blob([JSON.stringify(cyJson)], {
+      type: 'application/json;charset=utf-8',
+    });
+    saveAs(blob, 'chart.json');
+  };
+
+  const handleDownloadPng = () => {
+    const cy = cyInstanceRef.current;
+    if (!cy || !saveAs) return;
+    const dataUrl = cy.png({ full: true, bg: '#cdcdcd', scale: 2 });
+    saveAs(dataUrl, 'chart.png');
+  };
+
+  const handleFitGraph = () => {
+    const cy = cyInstanceRef.current;
+    if (!cy) return;
+    cy.fit(undefined, 30);
+  };
+
+  const legendItems = hasDomainEdges
+    ? [...INTEROLOG_LEGEND, ...DOMAIN_LEGEND]
+    : INTEROLOG_LEGEND;
+
   return (
     <div>
-      <div className="cy">
-        <CyComp elements={elements}             stylesheet={[
-    {
-      selector: 'node',
-      style: {
-        width: function(elements){ return Math.max(1, Math.ceil(elements.degree()/10))*5 ; },
-        height: function(elements){ return Math.max(1, Math.ceil(elements.degree()/10)) *5; },
-   
-      }
-    },
-    {
-      selector: 'edge',
-      style: {
-
-        width: 1
-      }
-    }
-  ]}
-            cy={(cy) => {
-              cyRef = cy;
-              
-              cyRef.on('click', 'node', function(e) {
-                // console.log(this.id());
-                props.nodeHandler(e);
-                // props.nodeHandler(e.target.degree())
-                console.log(e.target.degree())
-              });
-
-              cyRef.on('click', 'edge', function(e) {
-                console.log(e.target.data());
-                props.edgeHandler(e.target.data());
-              });
-
-              if (uniqueHost_Proteins) {
-                const Host_ProteinIds = uniqueHost_Proteins.map(item => {return `#${item}`});
-                for (let id of Host_ProteinIds) {
-                  cyRef.$(id).style({'background-color': '#266bbf'});
-                  
-                  
-                }
+      {(totalCount > rows.length || totalCount > 500) && (
+        <div className="d-flex flex-wrap align-items-center justify-content-between mb-2 px-2 py-1 rounded bg-white shadow-sm small">
+          <span>
+            Displaying <b>{rows.length.toLocaleString()}</b> of{' '}
+            <b>{totalCount.toLocaleString()}</b> interactions
+          </span>
+          <div className="d-flex align-items-center gap-2">
+            <label htmlFor="cy-edge-limit" className="mb-0 fw-semibold">
+              Max edges:
+            </label>
+            <Form.Select
+              id="cy-edge-limit"
+              size="sm"
+              className="kbl-form py-0"
+              style={{ width: '95px' }}
+              value={edgeLimit}
+              onChange={(e) =>
+                onEdgeLimitChange && onEdgeLimitChange(Number(e.target.value))
               }
-              
-              if (uniquePatProteins) {
-                const patIds = uniquePatProteins.map(item => {return `#${item}`});
-                for (let id of patIds) {
-                  cyRef.$(id).style({'background-color': '#e08351'});
-                }
-              }
+            >
+              <option value={500}>500</option>
+              <option value={1000}>1,000</option>
+              <option value={2000}>2,000</option>
+              <option value={5000}>5,000</option>
+            </Form.Select>
+          </div>
+        </div>
+      )}
 
-              for (let id of hpidbs) {
-                cyRef.$(id).style({'line-color': '#ff5733'});
-              }
-
-              for (let id of mints) {
-                cyRef.$(id).style({'line-color': '#2b86ab'});
-              }
-
-              for (let id of intacts) {
-                cyRef.$(id).style({'line-color': '#7856c7'});
-              }
-              for (let id of strings) {
-                cyRef.$(id).style({'line-color': '#f07eba'});
-              }
-
-              for (let id of dips) {
-                cyRef.$(id).style({'line-color': '#7e7ef0'});
-              }
-
-              for (let id of biogrids) {
-                cyRef.$(id).style({'line-color': '#6ca6bc'});
-              }
-              for (let id of arabihpis) {
-                cyRef.$(id).style({'line-color': '#d6d978'});
-              }
-            }}
-            style={ { width: 'auto', height: '700px' } }
-            layout={layout} className="cy-container"/>
-
+      <div className="cy position-relative">
+        <div
+          ref={containerRef}
+          style={{ width: 'auto', height: '700px' }}
+          className="cy-container"
+        />
+        {loading && (
+          <div
+            className="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center"
+            style={{ background: 'rgba(205, 205, 205, 0.78)', borderRadius: '16px' }}
+          >
+            <div className="spinner-border text-primary" role="status" />
+            <span className="mt-2 fw-semibold">Rendering interaction network...</span>
+          </div>
+        )}
+        {!loading && rows.length === 0 && (
+          <div
+            className="position-absolute top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center px-3"
+            style={{ pointerEvents: 'none' }}
+          >
+            <h6 className="text-muted mb-0">
+              No interactions available to visualize for this query.
+            </h6>
+          </div>
+        )}
       </div>
 
-      <Row className="mt-3 text-left">
+      <Row className="mt-3 text-start align-items-center">
         <Col sm={4}>
           <h5>Nodes</h5>
         </Col>
         <Col sm={4}>
           <h5>Edges</h5>
         </Col>
-
-        <Col sm={4} className="text-right pr-4">
-          <Button className="kbl-btn-1 px-3 mx-4" title="Download JSON" onClick={() => {
-              const cyJson = cyRef.json();
-              const str = JSON.stringify(cyJson);
-              const bytes = new TextEncoder().encode(str);
-              const blob = new Blob([bytes], {
-                  type: "application/json;charset=utf-8"
-              });
-              console.log(blob);
-              FileSaver.saveAs(blob, 'chart.json');
-            }}>
+        <Col sm={4} className="text-end pe-3 d-flex align-items-center justify-content-end gap-2">
+          <Button
+            size="sm"
+            variant="outline-secondary"
+            title="Reset zoom to fit network"
+            onClick={handleFitGraph}
+          >
+            Fit
+          </Button>
+          <Button
+            className="kbl-btn-1 px-3"
+            title="Download JSON"
+            onClick={handleDownloadJson}
+          >
             <b>JSON</b>
           </Button>
-
-          <IconContext.Provider value={{ className: "dl-icon" }}>
-            <FaImage title="Download PNG" onClick={() => {
-                const file = cyRef.png();
-                FileSaver.saveAs(file, 'chart.png');
-              }} />
+          <IconContext.Provider value={{ className: 'dl-icon' }}>
+            <FaImage title="Download PNG" onClick={handleDownloadPng} />
           </IconContext.Provider>
         </Col>
       </Row>
 
       <Row className="species">
-        <Col sm={4} >
-          <Row >
+        <Col sm={4}>
+          <Row>
             <Col>
-              <IconContext.Provider value={{ className: "legend-icon host", color: '#266bbf' }}>
+              <IconContext.Provider
+                value={{ className: 'legend-icon host', color: '#266bbf' }}
+              >
                 <FaCircle />
               </IconContext.Provider>
-
               <span className="legend-text">Host</span>
             </Col>
           </Row>
 
-          <Row className="mt-2 ">
+          <Row className="mt-2">
             <Col>
-              <IconContext.Provider value={{ className: "legend-icon pat", color: '#e08351' }}>
+              <IconContext.Provider
+                value={{ className: 'legend-icon pat', color: '#e08351' }}
+              >
                 <FaCircle />
               </IconContext.Provider>
-
               <span className="legend-text">Pathogen</span>
             </Col>
           </Row>
         </Col>
-        <Col sm={4}>
+
+        <Col sm={8}>
           <Row>
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon int", color: '#ff5733' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">HPIDB</span>
-            </Col>
-          </Row>
-
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon dom", color: '#2b86ab' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">MINT</span>
-            </Col>
-          </Row>
-
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon con", color: '#7856c7' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">INTACT</span>
-            </Col>
-          </Row>
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon con", color: '#6ca6bc' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">BioGrid</span>
-            </Col>
-          </Row>
-          
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon con", color: '#7e7ef0' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">DIP</span>
-            </Col>
-          </Row>
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon con", color: '#f07eba' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">STRING</span>
-            </Col>
-          </Row>
-          <Row className="mt-2">
-            <Col>
-              <IconContext.Provider value={{ className: "legend-icon con", color: '#d6d978' }}>
-                <FaCircle />
-              </IconContext.Provider>
-
-              <span className="legend-text">ArabiHPI</span>
-            </Col>
+            {legendItems.map((item) => (
+              <Col sm={6} key={item.key} className="mt-1">
+                <IconContext.Provider
+                  value={{ className: 'legend-icon', color: item.color }}
+                >
+                  <FaCircle />
+                </IconContext.Provider>
+                <span className="legend-text">{item.label}</span>
+              </Col>
+            ))}
           </Row>
         </Col>
       </Row>

@@ -1,73 +1,28 @@
 {
   "name": "tritikdb",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "dependencies": {
-    "@ant-design/icons": "^4.7.0",
-    "@testing-library/jest-dom": "^5.16.4",
-    "@testing-library/react": "^13.1.1",
-    "@testing-library/user-event": "^13.5.0",
-    "antd": "^4.20.1",
-    "autoprefixer": "10.4.5",
-    "axios": "^0.27.2",
-    "bootstrap": "^5.1.3",
-    "chart.js": "^3.7.1",
-    "cytoscape": "^3.21.1",
-    "cytoscape-cise": "^1.0.0",
-    "cytoscape-cose-bilkent": "^4.1.0",
-    "cytoscape-euler": "^1.2.2",
-    "cytoscape-fcose": "^2.1.0",
-    "file-saver": "^2.0.5",
-    "fs": "^0.0.1-security",
-    "json2csv": "^5.0.7",
-    "lodash": "^4.17.21",
-    "papaparse": "^5.3.2",
-    "query-string": "^7.1.1",
-    "react": "^18.1.0",
-    "react-bootstrap": "^2.10.10",
-    "react-chartjs-2": "^4.1.0",
-    "react-cookie-consent": "^7.4.1",
-    "react-cytoscape": "^1.0.6",
-    "react-cytoscapejs": "^1.2.1",
-    "react-dom": "^18.1.0",
-    "react-dotenv": "^0.1.3",
-    "react-icons": "^4.3.1",
-    "react-loading": "^2.0.3",
-    "react-paginate": "^8.1.3",
-    "react-router-dom": "^6.3.0",
-    "react-scripts": "^5.0.1",
-    "typescript": "^4.6.4",
-    "web-vitals": "^2.1.4"
-  },
-  "overrides": {
-    "autoprefixer": "10.4.5"
-  },
   "scripts": {
-    "start": "react-dotenv && react-scripts start",
-    "build": "react-dotenv && react-scripts build",
-    "local": "serve -s build -l 3710",
-    "update": "git pull origin master && npm i && react-dotenv && react-scripts build && pm2 restart tritikdb",
-    "eject": "react-scripts eject"
+    "dev": "next dev -p 3710",
+    "build": "next build",
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "lint": "next lint",
+    "update": "git pull origin master && npm i && npm run build && pm2 restart tritikdb"
   },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version",
-      "last 1 firefox version",
-      "last 1 safari version"
-    ]
+  "dependencies": {
+    "axios": "^1.8.4",
+    "bootstrap": "^5.3.3",
+    "cytoscape": "^3.30.4",
+    "cytoscape-fcose": "^2.2.0",
+    "file-saver": "^2.0.5",
+    "next": "^16.4.6",
+    "react": "^19.1.0",
+    "react-bootstrap": "^2.10.10",
+    "react-dom": "^19.1.0",
+    "react-icons": "^5.5.0"
   },
   "devDependencies": {
-    "sass": "^1.52.1"
+    "sass": "^1.85.1"
   }
 }

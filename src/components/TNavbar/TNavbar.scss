@@ -23,17 +23,19 @@
 .nav-link {
   border-bottom: solid 2px transparent;
   transition: 0.3s;
+  padding-inline: 0.5rem;
   padding-bottom: 0px;
   font-size: 1rem;
   font-weight: 600;
   color: $text-ghost!important;
 
-  &.current {
+  &.current,
+  &[aria-current='page'] {
     color: $text-main!important;
     border-color: $palette-1;
   }
 
-  &:hover:not(.current) {
+  &:hover:not(.current):not([aria-current='page']) {
     border-color: $palette-1;
     color: $text-light!important;
   }

@@ -1,11 +1,12 @@
 {
-    "apps" : [
-      {
-        "name"     : "tritikdb",
-        "script"    : "npx",
-        "interpreter": "none",
-        "args": "serve -s build -l 3710"
+  "apps": [
+    {
+      "name": "tritikdb",
+      "script": "./server.mjs",
+      "env": {
+        "NODE_ENV": "production",
+        "PORT": 3710
       }
-    ]
-  }
-
+    }
+  ]
+}

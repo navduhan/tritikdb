@@ -1,50 +1,145 @@
-import React, { Component } from 'react';
+'use client';
 
+import React from 'react';
 import Row from 'react-bootstrap/Row';
 import Col from 'react-bootstrap/Col';
-
+import {
+  ensemblPlantsUrl,
+  ncbiProteinUrl,
+  interproEntryUrl,
+  extractPmids,
+  pubmedUrl,
+} from '../../lib/links';
 import './EdgeMenu.scss';
 
-export class EdgeMenu extends Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-
-    };
+export function EdgeMenu({ edgeData }) {
+  if (!edgeData || (!edgeData.Host_Protein && !edgeData.source)) {
+    return <div>No edge selected</div>;
   }
 
-  render() {
-    if (Object.keys(this.props.edgeData).length === 0) {
-      return (<div>No edge selected</div>);
-    }
+  const hostProt = edgeData.Host_Protein || edgeData.source || '';
+  const pathProt = edgeData.Pathogen_Protein || edgeData.target || '';
+  const hostLink = ensemblPlantsUrl(hostProt);
+  const pathogenLink = ncbiProteinUrl(pathProt);
 
-    let geneLink = `https://www.ncbi.nlm.nih.gov/search/all/?term=${this.props.edgeData.Pathogen_Protein}`;
-    let proteinLink = `https://plants.ensembl.org/Multi/Search/Results?species=all;idx=;q=${this.props.edgeData.Host_Protein};site=ensemblunit`;
+  const sourceLabel = [edgeData.ppiSource, edgeData.domainSource]
+    .filter(Boolean)
+    .map((s) => String(s).toUpperCase())
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .join(' + ') || String(edgeData.intdb || 'Unknown').toUpperCase();
 
-    let intType = this.props.edgeData.id.split(':')[0];
-    // intType = intType.charAt(0).toUpperCase() + intType.slice(1);
+  const titleLabel =
+    edgeData.displayId || `${sourceLabel}: ${hostProt} - ${pathProt}`;
 
-    return (
-      <div>
-        <div className="edge-menu-container text-left px-3 pt-2 pb-4">
-          <h6 className="edge-type">Interaction</h6>
-          <h3 className="edge-name"><b>{this.props.edgeData.id}</b></h3>
-          <h5 className="int-type">
-            <span className="edge-int">Interaction source:</span> <span className="edge-int-type">{intType}</span>
-          </h5>
-          <Row>
-            <Col>
-              <a href={proteinLink} className="link mr-2" target="_blank" rel="noopener noreferrer">
-                Host Protein
+  const domAIpr = edgeData.DomainA_interpro || '';
+  const domBIpr = edgeData.DomainB_interpro || '';
+  const pmids = extractPmids(edgeData.PMID);
+
+  return (
+    <div>
+      <div className="edge-menu-container text-start px-3 pt-3 pb-4">
+        <h6 className="edge-type mb-1">Interaction</h6>
+        <h5 className="edge-name mb-2" style={{ wordBreak: 'break-word' }}>
+          <b>{titleLabel}</b>
+        </h5>
+
+        <h6 className="int-type mb-2">
+          <span className="edge-int">Interaction source:</span>{' '}
+          <span className="edge-int-type">{sourceLabel}</span>
+        </h6>
+
+        {edgeData.Host_Species && (
+          <div className="small mb-1">
+            <b>Wheat Species:</b> <i>{edgeData.Host_Species}</i>
+          </div>
+        )}
+
+        {edgeData.Method && (
+          <div className="small mb-1">
+            <b>Method:</b> {edgeData.Method}
+          </div>
+        )}
+
+        {(edgeData.Confidence || edgeData.Score !== undefined) && (
+          <div className="small mb-1">
+            {edgeData.Confidence && (
+              <span className="me-3">
+                <b>Confidence:</b> {edgeData.Confidence}
+              </span>
+            )}
+            {edgeData.Score !== undefined && edgeData.Score !== '' && (
+              <span>
+                <b>Domain Score:</b> {edgeData.Score}
+              </span>
+            )}
+          </div>
+        )}
+
+        {(domAIpr || domBIpr) && (
+          <div className="small mb-2">
+            <b>InterPro Domains:</b>{' '}
+            {domAIpr ? (
+              <a
+                href={interproEntryUrl(domAIpr) || '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {domAIpr}
               </a>
-              &nbsp;|&nbsp;
-              <a href={geneLink} className="link ml-2" target="_blank" rel="noopener noreferrer">
-                Pathogen Protein
+            ) : (
+              '-'
+            )}
+            {' / '}
+            {domBIpr ? (
+              <a
+                href={interproEntryUrl(domBIpr) || '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {domBIpr}
               </a>
-            </Col>
-          </Row>
-        </div>
+            ) : (
+              '-'
+            )}
+          </div>
+        )}
+
+        {pmids.length > 0 && (
+          <div className="small mb-2">
+            <b>PubMed:</b>{' '}
+            {pmids.map((pmid, i) => (
+              <React.Fragment key={pmid}>
+                {i > 0 && ', '}
+                <a href={pubmedUrl(pmid)} target="_blank" rel="noopener noreferrer">
+                  {pmid}
+                </a>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+
+        <Row className="mt-2">
+          <Col>
+            <a
+              href={hostLink}
+              className="link me-2"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Host Protein
+            </a>
+            &nbsp;|&nbsp;
+            <a
+              href={pathogenLink}
+              className="link ms-2"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Pathogen Protein
+            </a>
+          </Col>
+        </Row>
       </div>
-    );
-  }
+    </div>
+  );
 }
